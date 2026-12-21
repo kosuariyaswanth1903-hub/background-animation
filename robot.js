@@ -10,7 +10,6 @@
   const SMOOTHING = 65;                // ms; higher feels lazier
 
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-  const finePointer = matchMedia('(hover: hover) and (pointer: fine)');
 
   let tx = 0, ty = 0, x = 0, y = 0, hx = 0, hy = 0, frame = 0, last = 0, pointer = null;
 
@@ -131,21 +130,33 @@
     draw();
   }
 
-  addEventListener('pointermove', e => {
-    if (reducedMotion.matches) return;
-    if (e.pointerType === 'touch' || !finePointer.matches) return neutral();
-    pointer = { x: e.clientX, y: e.clientY };
-    update();
-  }, { passive: true });
+  let release = 0;  // timer that recentres the gaze after a finger lifts
 
-  addEventListener('pointerdown', e => {
-    if (e.pointerType === 'touch' && !reducedMotion.matches) neutral();
-  }, { passive: true });
+  function look(point) {
+    if (reducedMotion.matches) return;
+    clearTimeout(release);
+    pointer = { x: point.clientX, y: point.clientY };
+    update();
+  }
+
+  // Mouse and pen
+  addEventListener('pointermove', e => { if (e.pointerType !== 'touch') look(e); }, { passive: true });
+
+  // Fingers: passive touch events keep reporting while the page scrolls
+  const touch = e => look(e.touches[0]);
+  const lift = e => {
+    if (e.touches.length || reducedMotion.matches) return;
+    clearTimeout(release);
+    release = setTimeout(neutral, 900);  // hold briefly so a tap is visible
+  };
+  addEventListener('touchstart', touch, { passive: true });
+  addEventListener('touchmove', touch, { passive: true });
+  addEventListener('touchend', lift, { passive: true });
+  addEventListener('touchcancel', lift, { passive: true });
 
   addEventListener('scroll', () => { if (pointer) update(); }, { passive: true, capture: true });
   addEventListener('resize', () => { if (pointer) update(); }, { passive: true });
   document.documentElement.addEventListener('mouseleave', neutral);
   addEventListener('blur', neutral);
   reducedMotion.addEventListener('change', snapNeutral);
-  finePointer.addEventListener('change', snapNeutral);
 })();
